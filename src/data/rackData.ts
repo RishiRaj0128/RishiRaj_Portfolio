@@ -143,7 +143,7 @@ export const BLADES: readonly BladeItem[] = [
     statusLabel: 'Healthy',
     period: { label: 'Aug–Nov 2026', startMonth: 5, endMonth: 8 },
     githubUrl: 'https://github.com/RishiRaj0128/Cinebook-Movie-Booking-Platform_Rishi_Raj',
-    demoUrl: undefined,
+    demoUrl: 'https://cinebook.rishiraj01.online/',
     tags: ['React', 'Spring Boot', 'PostgreSQL', 'Redis', 'Kubernetes'],
     metrics: [
       { value: '8', label: 'GitHub Actions workflows' },
