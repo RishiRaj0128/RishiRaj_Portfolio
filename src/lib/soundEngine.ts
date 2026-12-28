@@ -28,7 +28,7 @@ const ARP_PATTERNS: readonly number[][] = [
 ];
 
 type IntroCue = 'idle' | 'pad' | 'pulse' | 'rise' | 'chime' | 'loop';
-export type SoundStatus = 'on' | 'muted' | 'blocked';
+export type SoundStatus = 'pending' | 'on' | 'muted' | 'blocked';
 
 function readPref(): 'on' | 'off' {
   try {
@@ -57,7 +57,7 @@ class SoundEngine {
   private loopTimer: number | null = null;
   private beatStep = 0;
   private active = false;
-  private status: SoundStatus = 'blocked';
+  private status: SoundStatus = 'pending';
   private userWantsOn = true;
   private currentCue: IntroCue = 'idle';
   private listeners = new Set<(status: SoundStatus) => void>();
@@ -208,12 +208,11 @@ class SoundEngine {
       return false;
     }
     if (ctx.state !== 'running') {
-      // Immediately reflect blocked state so UI shows "Tap for sound" without waiting
-      this.setStatus('blocked');
+      // Keep status 'pending' during this brief check so "Tap for sound" never flashes when autoplay IS allowed
       try {
         await Promise.race([
           ctx.resume(),
-          new Promise<void>((resolve) => window.setTimeout(resolve, 250)),
+          new Promise<void>((resolve) => window.setTimeout(resolve, 220)),
         ]);
       } catch {
         // Blocked silently — no console error

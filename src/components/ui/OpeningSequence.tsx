@@ -49,6 +49,7 @@ interface Tile {
 interface OpeningSequenceProps {
   rackReady: boolean;
   soundStatus: SoundStatus;
+  reducedMotion?: boolean;
   onToggleSound: () => void;
   onComplete: () => void;
   onError?: () => void;
@@ -359,6 +360,7 @@ function buildTiles(
 export function OpeningSequence({
   rackReady,
   soundStatus,
+  reducedMotion = false,
   onToggleSound,
   onComplete,
   onError,
@@ -698,8 +700,15 @@ export function OpeningSequence({
 
   const showFaceCaption = photoLoaded && (phase === 'form' || phase === 'hold');
   const soundOn = soundStatus === 'on';
-  const soundLabel =
-    soundStatus === 'on' ? 'Sound on' : soundStatus === 'blocked' ? 'Tap for sound' : 'Sound off';
+  const soundPending = soundStatus === 'pending';
+  const soundBlocked = soundStatus === 'blocked';
+  const soundLabel = soundOn
+    ? 'Sound on'
+    : soundBlocked
+      ? 'Tap for sound'
+      : soundPending
+        ? 'Sound'
+        : 'Sound off';
 
   return (
     <div
@@ -759,14 +768,20 @@ export function OpeningSequence({
           }}
           aria-pressed={soundOn}
           aria-label={soundLabel}
+          tabIndex={soundPending ? -1 : undefined}
           className={cn(
-            'inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold backdrop-blur-md transition-colors',
+            'inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold backdrop-blur-md transition-colors',
             'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7AA2FF]',
-            soundOn
-              ? 'border-[#5C85FF] bg-[#2447D8]/90 text-white'
-              : soundStatus === 'blocked'
-                ? 'border-[#5C85FF]/70 bg-[#14213D]/90 text-[#E5EEFF] hover:bg-[#2447D8]'
-                : 'border-[#C9D6F2]/25 bg-[#050811]/75 text-[#C9D6F2] hover:border-[#5C85FF] hover:text-white'
+            soundPending && 'invisible pointer-events-none',
+            soundBlocked &&
+              'border-[#9EB7FF] bg-[#2447D8] text-white shadow-[0_0_24px_rgba(92,133,255,0.58)] hover:bg-[#1C38B2]',
+            soundBlocked && !reducedMotion && 'sound-tap-pulse',
+            soundOn &&
+              'border-[#5C85FF]/80 bg-[#2447D8]/80 text-white hover:bg-[#2447D8]',
+            !soundOn &&
+              !soundBlocked &&
+              !soundPending &&
+              'border-[#C9D6F2]/25 bg-[#050811]/75 text-[#C9D6F2] hover:border-[#5C85FF] hover:text-white'
           )}
         >
           {soundOn ? (

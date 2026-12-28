@@ -74,7 +74,7 @@ export default function App() {
   const [openingRunId, setOpeningRunId] = useState(0);
   const [rackReady, setRackReady] = useState(false);
   const [force2DFallback, setForce2DFallback] = useState(false);
-  const [soundStatus, setSoundStatus] = useState<SoundStatus>('muted');
+  const [soundStatus, setSoundStatus] = useState<SoundStatus>('pending');
   const [isNight, setIsNight] = useState(false);
   const [activeBladeId, setActiveBladeId] = useState<BladeId | null>(null);
   const [hoveredBladeId, setHoveredBladeId] = useState<BladeId | null>(null);
@@ -870,14 +870,18 @@ export default function App() {
                   ? 'Mute sound'
                   : soundStatus === 'blocked'
                     ? 'Tap for sound'
-                    : 'Enable sound'
+                    : soundStatus === 'pending'
+                      ? 'Sound'
+                      : 'Enable sound'
               }
               tooltip={
                 soundStatus === 'on'
                   ? 'Sound on'
                   : soundStatus === 'blocked'
                     ? 'Tap for sound'
-                    : 'Sound off'
+                    : soundStatus === 'pending'
+                      ? 'Sound'
+                      : 'Sound off'
               }
               active={soundStatus === 'on'}
               reducedMotion={reducedMotion}
@@ -914,6 +918,7 @@ export default function App() {
             key={openingRunId}
             rackReady={rackReady}
             soundStatus={soundStatus}
+            reducedMotion={reducedMotion}
             onToggleSound={handleToggleSound}
             onComplete={handleOpeningComplete}
           />
