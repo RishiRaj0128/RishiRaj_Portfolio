@@ -37,6 +37,8 @@ interface DockButtonProps {
   active?: boolean;
   disabled?: boolean;
   onClick: () => void;
+  onFocus?: () => void;
+  onBlur?: () => void;
   children: ReactNode;
   reducedMotion?: boolean;
   isNight?: boolean;
@@ -50,6 +52,8 @@ export function DockButton({
   active = false,
   disabled = false,
   onClick,
+  onFocus,
+  onBlur,
   children,
   reducedMotion = false,
   isNight = false,
@@ -75,6 +79,8 @@ export function DockButton({
         type="button"
         disabled={disabled}
         onClick={onClick}
+        onFocus={onFocus}
+        onBlur={onBlur}
         aria-label={label}
         aria-pressed={active || undefined}
         data-sound-toggle={dataSoundToggle ? 'true' : undefined}

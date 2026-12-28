@@ -812,7 +812,7 @@ export function OpeningSequence({
             Rishi Raj
           </p>
           <p className="mt-2 text-xs font-semibold tracking-[0.18em] text-[#9EB7FF] uppercase">
-            DevOps &amp; Reliability
+            DevOps &amp; Backend Engineering
           </p>
           <p className="mt-5 text-xs font-medium tracking-wider text-[#C9D6F2]/60 uppercase">
             Loading portfolio…
@@ -831,7 +831,7 @@ export function OpeningSequence({
           Rishi Raj
         </p>
         <p className="mt-1 text-xs font-semibold tracking-[0.16em] text-[#9EB7FF] uppercase">
-          DevOps &amp; Reliability
+          DevOps &amp; Backend Engineering
         </p>
       </div>
     </div>

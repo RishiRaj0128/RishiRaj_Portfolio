@@ -481,14 +481,21 @@ export default function App() {
         {/* === SLIM FLOATING TOP BAR (scoped to rack stage) === */}
         <header className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-2 px-4 py-3 md:pointer-events-none md:absolute md:inset-x-0 md:top-0 md:px-8 md:py-5">
           <div className="pointer-events-auto flex items-center gap-2.5">
-            <span className="inline-block h-2.5 w-2.5 rounded-full bg-[#2447D8] shadow-[0_0_12px_rgba(36,71,216,0.75)]" aria-hidden="true" />
             <span
               className={cn(
-                'font-display text-base font-bold tracking-tight sm:text-lg',
-                isNight ? 'text-[#F3F6FB]' : 'text-[#14213D]'
+                'inline-flex items-center gap-2 rounded-full px-2.5 py-1 md:px-0 md:py-0',
+                !isNight && 'bg-[#F3F8F8]/80 shadow-sm backdrop-blur-md md:bg-[#F3F8F8]/78 md:px-3 md:py-1'
               )}
             >
-              {PROFILE.brand}
+              <span className="inline-block h-2.5 w-2.5 rounded-full bg-[#2447D8] shadow-[0_0_12px_rgba(36,71,216,0.75)]" aria-hidden="true" />
+              <span
+                className={cn(
+                  'font-display text-base font-bold tracking-tight sm:text-lg',
+                  isNight ? 'text-[#F3F6FB]' : 'text-[#14213D]'
+                )}
+              >
+                {PROFILE.brand}
+              </span>
             </span>
             <span
               className={cn(
@@ -577,6 +584,7 @@ export default function App() {
                   onSelectPart={handleSelectPart}
                   onBackgroundClick={handleCloseBlade}
                   onReady={handleRackReady}
+                  introActive={showOpening}
                   reducedMotion={reducedMotion}
                 />
               </Suspense>
@@ -585,21 +593,24 @@ export default function App() {
             fallbackUI
           )}
 
-          {/* Floating blade name tooltip on hover */}
+          {/* Floating blade name + one key fact on hover or focus */}
           {hoveredBlade && !activeBlade && (
             <div
               className={cn(
-                'pointer-events-none absolute top-4 left-1/2 hidden -translate-x-1/2 items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-semibold shadow-lg backdrop-blur-xl md:flex',
+                'pointer-events-none absolute top-16 left-1/2 hidden -translate-x-1/2 items-center gap-2.5 rounded-full border px-4 py-1.5 text-xs font-semibold shadow-lg backdrop-blur-xl md:flex',
                 isNight
-                  ? 'border-[#C9D6F2]/25 bg-[#14213D]/90 text-[#F3F6FB]'
-                  : 'border-[#C9D6F2] bg-white/92 text-[#14213D]'
+                  ? 'border-[#5C85FF]/40 bg-[#0C1426]/92 text-[#F3F6FB]'
+                  : 'border-[#C9D6F2] bg-[#F5FAFA]/95 text-[#14213D]'
               )}
             >
               <span className="h-2 w-2 rounded-full bg-[#2447D8]" aria-hidden="true" />
               <span>
-                {hoveredBlade.code} · {hoveredBlade.title}
+                {hoveredBlade.code} {hoveredBlade.title}
               </span>
-              <span className="opacity-55">Click or drag to pull</span>
+              <span className={isNight ? 'text-[#9EB7FF]' : 'text-[#2447D8]'}>·</span>
+              <span className={isNight ? 'text-[#DCE6F8]' : 'text-[#14213D]/85'}>
+                {hoveredBlade.keyFact}
+              </span>
             </div>
           )}
         </main>
@@ -609,9 +620,15 @@ export default function App() {
           <section
             key="opening-hero"
             aria-label="Rack overview"
-            className="relative z-20 px-5 pt-4 md:pointer-events-none md:absolute md:left-10 md:top-[42%] md:max-w-md md:-translate-y-1/2 md:px-0 md:pt-0 lg:left-24"
+            className="relative z-20 px-4 pt-4 md:pointer-events-none md:absolute md:left-8 md:top-[44%] md:max-w-[26rem] md:-translate-y-1/2 md:px-0 md:pt-0 lg:left-[4.75rem]"
           >
-              <div className="pointer-events-auto">
+              <div
+                className={cn(
+                  'pointer-events-auto rounded-3xl p-5 sm:p-6',
+                  !isNight &&
+                    'border border-white/70 bg-[#F4F9F9]/88 shadow-[0_16px_44px_rgba(20,33,61,0.12)] backdrop-blur-md'
+                )}
+              >
                 <div className="flex items-center gap-3.5">
                   <div
                     className={cn(
@@ -713,8 +730,8 @@ export default function App() {
 
                 <p
                   className={cn(
-                    'mt-5 hidden text-xs font-medium md:block',
-                    isNight ? 'text-[#C9D6F2]/50' : 'text-[#14213D]/50'
+                    'mt-5 hidden text-xs font-semibold md:block',
+                    isNight ? 'text-[#C9D6F2]/60' : 'text-[#14213D]/80'
                   )}
                 >
                   Drag rack to rotate · Scroll to tour · Keys 1–4 open blades
@@ -766,6 +783,7 @@ export default function App() {
             onRunSimulation={() => startSimulation(activeBlade)}
             onStopSimulation={stopSimulation}
             onReplaySimulation={() => startSimulation(activeBlade)}
+            onDemoStatusChange={setSimPhase}
           />
         )}
 
@@ -806,14 +824,19 @@ export default function App() {
             {BLADES.map((blade) => (
               <DockButton
                 key={blade.id}
-                label={`Bay ${blade.code}: ${blade.title}`}
-                tooltip={`${blade.title} (${blade.slot})`}
+                label={`Bay ${blade.code}: ${blade.title} — ${blade.keyFact}`}
+                tooltip={`${blade.code} ${blade.title} · ${blade.keyFact}`}
                 active={activeBladeId === blade.id}
                 reducedMotion={reducedMotion}
                 isNight={isNight}
                 onClick={() => handleToggleBlade(blade)}
+                onFocus={() => setHoveredBladeId(blade.id)}
+                onBlur={() => setHoveredBladeId((prev) => (prev === blade.id ? null : prev))}
               >
                 <span className="font-display tabular-nums">{blade.code}</span>
+                <span className="hidden text-[11px] font-semibold lg:inline">
+                  {blade.shortLabel}
+                </span>
               </DockButton>
             ))}
 

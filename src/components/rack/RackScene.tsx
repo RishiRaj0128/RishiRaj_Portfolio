@@ -23,6 +23,7 @@ interface RackSceneProps {
   onSelectPart?: (partId: string) => void;
   onBackgroundClick: () => void;
   onReady?: () => void;
+  introActive?: boolean;
   reducedMotion: boolean;
 }
 
@@ -96,13 +97,13 @@ function CameraRig({
       desiredPos.current.set(3.4 * distScale, bayY + 0.85, 6.9 * distScale);
       desiredTarget.current.set(0, bayY, 0.2);
     } else {
-      // Grand opening server room shot — slight shift right so hero title owns left space on desktop!
+      // Commanding opening shot: rack tall (~80% height), shifted closer left, clear of header & dock
       if (isNarrow) {
-        desiredPos.current.set(3.9 * distScale, 2.85, 8.3 * distScale);
-        desiredTarget.current.set(0, 1.72, -0.1);
+        desiredPos.current.set(2.55 * distScale, 2.45, 7.25 * distScale);
+        desiredTarget.current.set(0, 1.66, -0.05);
       } else {
-        desiredPos.current.set(4.15, 2.95, 8.4);
-        desiredTarget.current.set(-0.78, 1.72, -0.1);
+        desiredPos.current.set(3.05, 2.55, 7.85);
+        desiredTarget.current.set(-0.62, 1.54, -0.05);
       }
     }
 
@@ -160,47 +161,66 @@ function CameraRig({
   return null;
 }
 
-// Measures real frame rate after warm-up; switches to low-effects mode below 28 FPS.
+// Average FPS over a 4-second window (INCLUDING slow frames).
+// Ignores ONLY: hidden tabs, the opening intro, and a single isolated spike.
 function AdaptiveQualityMonitor({
   active,
+  introActive,
   onLowEffects,
 }: {
   active: boolean;
+  introActive: boolean;
   onLowEffects: () => void;
 }) {
-  const startRef = useRef<number | null>(null);
-  const sampleStartRef = useRef<number | null>(null);
-  const framesRef = useRef(0);
+  const lastMsRef = useRef<number | null>(null);
+  const windowElapsedRef = useRef(0);
+  const windowFramesRef = useRef(0);
+  const prevSlowSpikeRef = useRef(false);
   const triggeredRef = useRef(false);
 
-  useFrame((state) => {
-    if (!active || triggeredRef.current) return;
-    const now = state.clock.getElapsedTime();
-    if (startRef.current === null) {
-      startRef.current = now;
+  useEffect(() => {
+    const resetWindow = () => {
+      lastMsRef.current = null;
+      windowElapsedRef.current = 0;
+      windowFramesRef.current = 0;
+      prevSlowSpikeRef.current = false;
+    };
+    resetWindow();
+    document.addEventListener('visibilitychange', resetWindow);
+    return () => document.removeEventListener('visibilitychange', resetWindow);
+  }, [introActive, active]);
+
+  useFrame(() => {
+    if (!active || introActive || triggeredRef.current || document.hidden) return;
+    const nowMs = performance.now();
+    if (lastMsRef.current === null) {
+      lastMsRef.current = nowMs;
       return;
     }
-    // 1.5s warm-up skips initial shader compilation spikes
-    if (now - startRef.current < 1.5) return;
+    // Use real wall-clock delta (R3F clamps its internal delta to 0.1s)
+    const realDelta = (nowMs - lastMsRef.current) / 1000;
+    lastMsRef.current = nowMs;
+    if (realDelta <= 0) return;
 
-    if (sampleStartRef.current === null) {
-      sampleStartRef.current = now;
-      framesRef.current = 0;
+    // Ignore ONLY a single isolated extreme spike (> 0.5s); consecutive slow frames ARE counted!
+    if (realDelta > 0.5 && !prevSlowSpikeRef.current) {
+      prevSlowSpikeRef.current = true;
       return;
     }
+    prevSlowSpikeRef.current = realDelta > 0.5;
 
-    framesRef.current += 1;
-    const elapsed = now - sampleStartRef.current;
-    if (elapsed >= 2.0) {
-      const avgFps = framesRef.current / elapsed;
-      if (avgFps < 28) {
+    windowElapsedRef.current += realDelta;
+    windowFramesRef.current += 1;
+
+    if (windowElapsedRef.current >= 4.0) {
+      const avgFps = windowFramesRef.current / windowElapsedRef.current;
+      (window as unknown as { __rackFps?: number }).__rackFps = Number(avgFps.toFixed(1));
+      if (avgFps < 24) {
         triggeredRef.current = true;
         onLowEffects();
-      } else {
-        // Keep sampling cleanly in case the device later slows down
-        sampleStartRef.current = now;
-        framesRef.current = 0;
       }
+      windowElapsedRef.current = 0;
+      windowFramesRef.current = 0;
     }
   });
 
@@ -223,13 +243,14 @@ export function RackScene({
   onSelectPart,
   onBackgroundClick,
   onReady,
+  introActive = false,
   reducedMotion,
 }: RackSceneProps) {
   const controlsRef = useRef<OrbitControlsImpl | null>(null);
   const [bladeDragging, setBladeDragging] = useState(false);
   const [lowEffects, setLowEffects] = useState(false);
 
-  const bgColor = isNight ? '#0C1426' : '#EDF2FA';
+  const bgColor = isNight ? '#0C1426' : '#7BA5A7';
 
   return (
     <div className="relative h-full w-full" data-low-effects={lowEffects ? 'true' : 'false'}>
@@ -245,7 +266,7 @@ export function RackScene({
       <Canvas
         shadows={lowEffects ? false : 'percentage'}
         dpr={lowEffects ? 1 : [1, 1.75]}
-        camera={{ position: [4.15, 2.95, 8.4], fov: 32, near: 0.1, far: 60 }}
+        camera={{ position: [3.05, 2.55, 7.85], fov: 32, near: 0.1, far: 60 }}
         gl={{
           antialias: !lowEffects,
           toneMapping: THREE.ACESFilmicToneMapping,
@@ -264,18 +285,19 @@ export function RackScene({
       >
         <AdaptiveQualityMonitor
           active={!lowEffects && !reducedMotion}
+          introActive={introActive}
           onLowEffects={() => setLowEffects(true)}
         />
       <color attach="background" args={[bgColor]} />
-      <fog attach="fog" args={[bgColor, 13, 28]} />
+      <fog attach="fog" args={[bgColor, 14, 30]} />
 
-      {/* Day / Night Studio Lighting */}
+      {/* Day ("Petrol Dawn") / Night Studio Lighting */}
       <ambientLight
-        intensity={isNight ? 0.34 : 0.62}
-        color={isNight ? '#8AA8FF' : '#F7FAFF'}
+        intensity={isNight ? 0.34 : 0.58}
+        color={isNight ? '#8AA8FF' : '#F4F9FA'}
       />
       <hemisphereLight
-        args={[isNight ? '#5C82D8' : '#FFFFFF', isNight ? '#0C1426' : RACK_PALETTE.paleBlue, isNight ? 0.55 : 0.92]}
+        args={[isNight ? '#5C82D8' : '#F4D9B8', isNight ? '#0C1426' : '#4E7378', isNight ? 0.55 : 0.85]}
       />
 
       {/* Primary Key Light */}
@@ -296,11 +318,11 @@ export function RackScene({
         shadow-camera-bottom={-1.8}
       />
 
-      {/* Rim Light */}
+      {/* Rim Light (#F4D9B8 warm Petrol Dawn silhouette separation in Day; blue in Night) */}
       <directionalLight
-        position={[-5.2, 4.4, -4.5]}
-        intensity={isNight ? 1.65 : 0.95}
-        color={isNight ? '#6892FF' : '#C9D6F2'}
+        position={[-4.8, 4.2, -4.6]}
+        intensity={isNight ? 1.65 : 1.35}
+        color={isNight ? '#6892FF' : '#F4D9B8'}
       />
 
       {/* Front Fill */}
@@ -366,11 +388,11 @@ export function RackScene({
       {!lowEffects && (
         <ContactShadows
           position={[0, 0.002, 0]}
-          opacity={isNight ? 0.48 : 0.34}
+          opacity={isNight ? 0.52 : 0.46}
           scale={11}
-          blur={2.2}
+          blur={2.4}
           far={4.4}
-          color={isNight ? '#040812' : RACK_PALETTE.ink}
+          color={isNight ? '#040812' : '#16282B'}
           frames={1}
         />
       )}
@@ -379,7 +401,7 @@ export function RackScene({
         ref={controlsRef}
         makeDefault
         enabled={!bladeDragging}
-        target={[-0.78, 1.72, -0.1]}
+        target={[-0.62, 1.54, -0.05]}
         enablePan={false}
         enableZoom={false}
         enableDamping={!reducedMotion}

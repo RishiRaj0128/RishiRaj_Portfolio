@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { ExternalLink, Layers, Maximize2, X } from 'lucide-react';
 import { type BladeItem, type FailurePhase } from '../../data/rackData';
 import { FailureLab, type SimulationRunState } from './FailureLab';
@@ -15,7 +15,20 @@ import {
 } from './ProofGallery';
 import { cn } from '../../lib/utils';
 
-type PanelTab = 'overview' | 'parts' | 'lab';
+const LazyCineBookDemo = lazy(() =>
+  import('./demos/CineBookDemo').then((m) => ({ default: m.CineBookDemo }))
+);
+const LazyUrlShortenerDemo = lazy(() =>
+  import('./demos/UrlShortenerDemo').then((m) => ({ default: m.UrlShortenerDemo }))
+);
+const LazyMessageBrokerDemo = lazy(() =>
+  import('./demos/MessageBrokerDemo').then((m) => ({ default: m.MessageBrokerDemo }))
+);
+const LazyCertificationsDemo = lazy(() =>
+  import('./demos/CertificationsDemo').then((m) => ({ default: m.CertificationsDemo }))
+);
+
+type PanelTab = 'overview' | 'demo' | 'parts' | 'lab';
 
 interface CaseStudyPanelProps {
   blade: BladeItem | null;
@@ -33,6 +46,7 @@ interface CaseStudyPanelProps {
   onRunSimulation: () => void;
   onStopSimulation: () => void;
   onReplaySimulation: () => void;
+  onDemoStatusChange?: (phase: FailurePhase) => void;
 }
 
 function parseNumericMetric(value: string): { num: number; prefix: string; suffix: string } | null {
@@ -57,6 +71,7 @@ export function CaseStudyPanel({
   onRunSimulation,
   onStopSimulation,
   onReplaySimulation,
+  onDemoStatusChange,
 }: CaseStudyPanelProps) {
   const closeRef = useRef<HTMLButtonElement>(null);
   const lightboxReturnRef = useRef<HTMLElement | null>(null);
@@ -66,6 +81,15 @@ export function CaseStudyPanel({
 
   const hasParts = Boolean(blade?.parts && blade.parts.length > 0);
   const hasLab = Boolean(blade?.failureScenario);
+  const hasInteractiveDemo = Boolean(blade?.implemented);
+  const demoButtonLabel =
+    blade?.id === 'cinebook'
+      ? 'Seat lock demo'
+      : blade?.id === 'url-shortener'
+        ? 'Try link fallback'
+        : blade?.id === 'message-broker'
+          ? 'Try crash demo'
+          : 'Flip & verify';
 
   const lightboxImages = useMemo<LightboxImage[]>(() => {
     if (!blade) return [];
@@ -106,10 +130,11 @@ export function CaseStudyPanel({
     const list: TabItem<PanelTab>[] = [
       { id: 'overview', label: isCertifications ? 'Certificates' : 'Overview' },
     ];
+    if (hasInteractiveDemo) list.push({ id: 'demo', label: 'Try it' });
     if (hasParts) list.push({ id: 'parts', label: 'Parts' });
     if (hasLab) list.push({ id: 'lab', label: 'Failure Lab' });
     return list;
-  }, [hasParts, hasLab, isCertifications]);
+  }, [hasInteractiveDemo, hasParts, hasLab, isCertifications]);
 
   // Reset tab & lightbox cleanly when switching blades
   useEffect(() => {
@@ -149,6 +174,9 @@ export function CaseStudyPanel({
     blade.parts?.find((p) => p.id === selectedPartId) ?? blade.parts?.[0] ?? null;
 
   const handleTabChange = (nextTab: PanelTab) => {
+    if (activeTab === 'demo' && nextTab !== 'demo') {
+      onDemoStatusChange?.('idle');
+    }
     setActiveTab(nextTab);
     if (nextTab === 'parts' && hasParts && !isExploded) {
       onToggleExplode();
@@ -266,6 +294,16 @@ export function CaseStudyPanel({
                   <span>Live Demo</span>
                   <span aria-hidden="true">↗</span>
                 </a>
+              )}
+              {hasInteractiveDemo && (
+                <ActionButton
+                  variant={activeTab === 'demo' ? 'primary' : 'ghost'}
+                  reducedMotion={reducedMotion}
+                  aria-pressed={activeTab === 'demo'}
+                  onClick={() => handleTabChange(activeTab === 'demo' ? 'overview' : 'demo')}
+                >
+                  <span>{demoButtonLabel}</span>
+                </ActionButton>
               )}
               {hasParts && (
                 <ActionButton
@@ -512,6 +550,45 @@ export function CaseStudyPanel({
                 </section>
               )}
             </>
+          )}
+
+          {activeTab === 'demo' && (
+            <Suspense
+              fallback={
+                <div className="mt-5 rounded-xl border border-[#C9D6F2]/60 p-4 text-center text-xs font-medium opacity-70">
+                  Loading interactive demo…
+                </div>
+              }
+            >
+              {blade.id === 'cinebook' && (
+                <LazyCineBookDemo
+                  isNight={isNight}
+                  reducedMotion={reducedMotion}
+                  onStatusChange={onDemoStatusChange}
+                />
+              )}
+              {blade.id === 'url-shortener' && (
+                <LazyUrlShortenerDemo
+                  isNight={isNight}
+                  reducedMotion={reducedMotion}
+                  onStatusChange={onDemoStatusChange}
+                />
+              )}
+              {blade.id === 'message-broker' && (
+                <LazyMessageBrokerDemo
+                  isNight={isNight}
+                  reducedMotion={reducedMotion}
+                  onStatusChange={onDemoStatusChange}
+                />
+              )}
+              {blade.id === 'certifications' && blade.certificates && (
+                <LazyCertificationsDemo
+                  certificates={blade.certificates}
+                  isNight={isNight}
+                  reducedMotion={reducedMotion}
+                />
+              )}
+            </Suspense>
           )}
 
           {activeTab === 'parts' && hasParts && blade.parts && (

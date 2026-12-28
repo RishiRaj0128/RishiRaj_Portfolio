@@ -37,7 +37,7 @@ export function ScrollRail({
         className={cn(
           'relative flex flex-col gap-2 py-1',
           'before:pointer-events-none before:absolute before:left-[7px] before:top-3 before:bottom-3 before:w-px',
-          isNight ? 'before:bg-[#C9D6F2]/18' : 'before:bg-[#14213D]/14'
+          isNight ? 'before:bg-[#C9D6F2]/18' : 'before:bg-[#14213D]/28'
         )}
       >
         {RAIL_STOPS.map((stop) => {
@@ -72,7 +72,7 @@ export function ScrollRail({
                     ? 'border-[#C9D6F2]/22 bg-[#0C1426]/88 text-[#F3F6FB]'
                     : 'border-[#C9D6F2] bg-white/90 text-[#14213D]',
                   isActive
-                    ? 'opacity-100'
+                    ? 'opacity-0 xl:opacity-100 group-hover:opacity-100 group-focus-visible:opacity-100'
                     : 'opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100'
                 )}
               >

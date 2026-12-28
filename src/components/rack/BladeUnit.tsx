@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
 import { type BladeId, type BladeItem, type FailurePhase, RACK_PALETTE } from '../../data/rackData';
+import { createBladeLabelTexture } from './proceduralTextures';
 
 interface BladeUnitProps {
   blade: BladeItem;
@@ -27,8 +28,6 @@ const SLIDE_OPEN_Z = 1.24;
 const FACEPLATE_W = 2.18;
 const FACEPLATE_H = 0.52;
 const FACEPLATE_Z = 0.725;
-const VENT_SLOTS = Array.from({ length: 14 }, (_, i) => -0.60 + i * 0.056);
-const HEATSINK_FINS = Array.from({ length: 5 }, (_, i) => -0.78 + i * 0.078);
 const THUMBSCREWS: [number, number][] = [
   [-1.045, 0.165],
   [-1.045, -0.165],
@@ -110,7 +109,7 @@ function CineBookInternals({
             <boxGeometry args={[0.42, 0.06, 0.56]} />
             <meshStandardMaterial color={RACK_PALETTE.slateMetal} roughness={0.42} metalness={0.46} />
           </mesh>
-          {HEATSINK_FINS.map((x, idx) => (
+          {[ -0.78, -0.702, -0.624, -0.546, -0.468 ].map((x, idx) => (
             <mesh key={idx} castShadow receiveShadow position={[x, 0.05, 0]}>
               <boxGeometry args={[0.028, 0.18, 0.52]} />
               <meshStandardMaterial
@@ -668,16 +667,16 @@ export function BladeUnit({
   };
 
   const highlighted = hovered || isKeyboardFocused || isOpen;
-  const barCount = blade.slot;
-  const barGap = 0.056;
-  const barStartX = -((barCount - 1) * barGap) / 2;
-  const faceplateColor = isNight
-    ? highlighted
-      ? '#263961'
-      : '#1B2947'
-    : highlighted
-      ? '#F8FAFF'
-      : RACK_PALETTE.faceplate;
+  const labelTex = useMemo(
+    () => createBladeLabelTexture(blade.id, blade.code, blade.title, highlighted),
+    [blade.id, blade.code, blade.title, highlighted]
+  );
+
+  useEffect(() => {
+    return () => {
+      labelTex.dispose();
+    };
+  }, [labelTex]);
 
   return (
     <group
@@ -760,68 +759,174 @@ export function BladeUnit({
       >
         <mesh castShadow receiveShadow position={[0, 0, FACEPLATE_Z]}>
           <boxGeometry args={[FACEPLATE_W, FACEPLATE_H, 0.048]} />
-          <meshStandardMaterial color={RACK_PALETTE.ink} roughness={0.42} metalness={0.44} />
+          <meshStandardMaterial color="#0E1525" map={brushedMetalTex} roughness={0.34} metalness={0.58} />
         </mesh>
 
-        <mesh castShadow receiveShadow position={[0, 0, FACEPLATE_Z + 0.026]}>
-          <boxGeometry args={[FACEPLATE_W - 0.22, FACEPLATE_H - 0.056, 0.018]} />
+        {/* Crisp dark brushed metal faceplate with large readable blade name & icon */}
+        <mesh receiveShadow position={[-0.14, 0, FACEPLATE_Z + 0.028]}>
+          <boxGeometry args={[1.66, FACEPLATE_H - 0.06, 0.016]} />
           <meshStandardMaterial
-            color={faceplateColor}
-            map={isNight ? undefined : brushedMetalTex}
-            roughness={0.38}
-            metalness={isNight ? 0.38 : 0.22}
+            map={labelTex}
+            roughness={0.44}
+            metalness={0.18}
           />
         </mesh>
 
-        {/* Left status bar */}
-        <mesh position={[-0.935, 0, FACEPLATE_Z + 0.037]}>
-          <boxGeometry args={[0.042, FACEPLATE_H - 0.11, 0.012]} />
+        {/* Distinct glowing top & bottom accent edge strips when highlighted or active */}
+        <mesh position={[0, FACEPLATE_H * 0.5 - 0.012, FACEPLATE_Z + 0.032]}>
+          <boxGeometry args={[FACEPLATE_W - 0.14, 0.014, 0.008]} />
           <meshStandardMaterial
-            color={isFault ? RACK_PALETTE.coral : selectedPartId === 'react' ? '#4F7BFF' : activeBlue}
+            color={isFault ? RACK_PALETTE.coral : activeBlue}
             emissive={isFault ? RACK_PALETTE.coral : activeBlue}
-            emissiveIntensity={isFault ? 0.95 : isRecovered || selectedPartId === 'react' ? 0.95 : isOpen ? 0.65 : 0.16}
-            roughness={0.28}
+            emissiveIntensity={isFault ? 1.4 : highlighted ? 1.05 : 0.25}
+            roughness={0.22}
           />
         </mesh>
 
         {THUMBSCREWS.map(([tx, ty], idx) => (
           <mesh key={idx} position={[tx, ty, FACEPLATE_Z + 0.032]} rotation={[Math.PI / 2, 0, 0]}>
-            <cylinderGeometry args={[0.026, 0.026, 0.024, 16]} />
-            <meshStandardMaterial color={RACK_PALETTE.paleBlue} roughness={0.24} metalness={0.72} />
+            <cylinderGeometry args={[0.024, 0.024, 0.022, 16]} />
+            <meshStandardMaterial color="#8BA0C4" roughness={0.24} metalness={0.78} />
           </mesh>
         ))}
 
-        {/* Louver vent pocket */}
-        <mesh receiveShadow position={[-0.24, 0, FACEPLATE_Z + 0.033]}>
-          <boxGeometry args={[0.88, 0.29, 0.012]} />
-          <meshStandardMaterial color={RACK_PALETTE.railDark} roughness={0.62} metalness={0.28} />
-        </mesh>
-        {VENT_SLOTS.map((vx, idx) => (
-          <mesh key={idx} position={[vx, 0, FACEPLATE_Z + 0.039]}>
-            <boxGeometry args={[0.02, 0.25, 0.012]} />
-            <meshStandardMaterial color={isNight ? '#344A75' : RACK_PALETTE.paleBlue} roughness={0.44} metalness={0.34} />
-          </mesh>
-        ))}
+        {/* === DISTINCT 3D FRONT-PANEL MOTIF PER BLADE (right side bay) === */}
+        <group position={[0.48, 0, FACEPLATE_Z + 0.038]}>
+          {blade.id === 'cinebook' && (
+            <group>
+              {/* Recessed widescreen cinema display + 2x4 seat matrix */}
+              <mesh position={[0, 0.085, 0]}>
+                <boxGeometry args={[0.32, 0.095, 0.012]} />
+                <meshStandardMaterial
+                  color="#183068"
+                  emissive={activeBlue}
+                  emissiveIntensity={highlighted ? 0.9 : 0.42}
+                  roughness={0.2}
+                />
+              </mesh>
+              {[0, 1].map((row) =>
+                [0, 1, 2, 3].map((col) => (
+                  <mesh key={`${row}-${col}`} position={[-0.11 + col * 0.074, -0.025 - row * 0.068, 0.004]}>
+                    <boxGeometry args={[0.052, 0.044, 0.012]} />
+                    <meshStandardMaterial
+                      color={col === 1 && row === 0 ? '#7AA2FF' : isFault ? RACK_PALETTE.coral : '#2D4E9E'}
+                      emissive={col === 1 && row === 0 ? '#7AA2FF' : isFault ? RACK_PALETTE.coral : activeBlue}
+                      emissiveIntensity={isFault ? 0.9 : highlighted ? 0.55 : 0.2}
+                      roughness={0.28}
+                    />
+                  </mesh>
+                ))
+              )}
+            </group>
+          )}
 
-        {/* Slot indicator bars */}
-        <group position={[0.42, 0, FACEPLATE_Z + 0.036]}>
-          <mesh>
-            <boxGeometry args={[0.30, 0.29, 0.012]} />
-            <meshStandardMaterial color={isNight ? '#283A61' : RACK_PALETTE.paleBlue} roughness={0.46} metalness={0.22} />
-          </mesh>
-          {Array.from({ length: barCount }, (_, idx) => (
-            <mesh key={idx} position={[barStartX + idx * barGap, 0, 0.008]}>
-              <boxGeometry args={[0.028, 0.14, 0.008]} />
-              <meshStandardMaterial color={isNight ? '#EEF3FB' : RACK_PALETTE.ink} roughness={0.38} metalness={0.25} />
-            </mesh>
-          ))}
+          {blade.id === 'url-shortener' && (
+            <group>
+              {/* Twin link blocks connected by glowing redirect bridge */}
+              <mesh position={[-0.10, 0.035, 0.004]}>
+                <boxGeometry args={[0.10, 0.09, 0.016]} />
+                <meshStandardMaterial color="#1F3050" roughness={0.34} metalness={0.55} />
+              </mesh>
+              <mesh position={[0.10, -0.035, 0.004]}>
+                <boxGeometry args={[0.10, 0.09, 0.016]} />
+                <meshStandardMaterial color="#1F3050" roughness={0.34} metalness={0.55} />
+              </mesh>
+              <mesh position={[0, 0, 0.012]} rotation={[0, 0, -0.35]}>
+                <boxGeometry args={[0.20, 0.024, 0.01]} />
+                <meshStandardMaterial
+                  color={isFault ? RACK_PALETTE.coral : activeBlue}
+                  emissive={isFault ? RACK_PALETTE.coral : activeBlue}
+                  emissiveIntensity={isFault ? 1.2 : highlighted ? 0.95 : 0.45}
+                  roughness={0.22}
+                />
+              </mesh>
+              <mesh position={[0.10, -0.035, 0.014]}>
+                <boxGeometry args={[0.042, 0.042, 0.008]} />
+                <meshStandardMaterial
+                  color="#9EB7FF"
+                  emissive="#5C85FF"
+                  emissiveIntensity={0.65}
+                />
+              </mesh>
+            </group>
+          )}
+
+          {blade.id === 'message-broker' && (
+            <group>
+              {/* Three connected cluster nodes (elevated leader + 2 followers) */}
+              <mesh position={[-0.06, 0.02, 0.002]} rotation={[0, 0, 0.85]}>
+                <boxGeometry args={[0.13, 0.016, 0.008]} />
+                <meshStandardMaterial color={activeBlue} emissive={activeBlue} emissiveIntensity={0.45} />
+              </mesh>
+              <mesh position={[0.06, 0.02, 0.002]} rotation={[0, 0, -0.85]}>
+                <boxGeometry args={[0.13, 0.016, 0.008]} />
+                <meshStandardMaterial color={activeBlue} emissive={activeBlue} emissiveIntensity={0.45} />
+              </mesh>
+              <mesh position={[0, -0.072, 0.002]}>
+                <boxGeometry args={[0.20, 0.014, 0.008]} />
+                <meshStandardMaterial color="#5C85FF" emissive="#5C85FF" emissiveIntensity={0.35} />
+              </mesh>
+              {/* Leader node */}
+              <mesh position={[0, 0.08, 0.008]} rotation={[Math.PI / 2, 0, 0]}>
+                <cylinderGeometry args={[0.046, 0.046, 0.018, 20]} />
+                <meshStandardMaterial
+                  color={isFault ? RACK_PALETTE.coral : activeBlue}
+                  emissive={isFault ? RACK_PALETTE.coral : activeBlue}
+                  emissiveIntensity={isFault ? 1.4 : highlighted ? 0.95 : 0.55}
+                  roughness={0.22}
+                />
+              </mesh>
+              {/* Two follower nodes */}
+              {[-0.10, 0.10].map((nx, idx) => (
+                <mesh key={nx} position={[nx, -0.072, 0.008]} rotation={[Math.PI / 2, 0, 0]}>
+                  <cylinderGeometry args={[0.036, 0.036, 0.016, 18]} />
+                  <meshStandardMaterial
+                    color={isRecovered && idx === 0 ? activeBlue : '#7AA2FF'}
+                    emissive={isRecovered && idx === 0 ? activeBlue : '#3B5FC0'}
+                    emissiveIntensity={isRecovered && idx === 0 ? 1.15 : 0.4}
+                    roughness={0.26}
+                  />
+                </mesh>
+              ))}
+            </group>
+          )}
+
+          {blade.id === 'certifications' && (
+            <group>
+              {/* Two raised brushed credential badge plaques */}
+              {[-0.085, 0.085].map((bx) => (
+                <group key={bx} position={[bx, 0, 0.004]}>
+                  <mesh>
+                    <boxGeometry args={[0.135, 0.22, 0.014]} />
+                    <meshStandardMaterial color="#1D2B45" roughness={0.34} metalness={0.5} />
+                  </mesh>
+                  <mesh position={[0, 0.06, 0.01]}>
+                    <boxGeometry args={[0.095, 0.022, 0.006]} />
+                    <meshStandardMaterial
+                      color={activeBlue}
+                      emissive={activeBlue}
+                      emissiveIntensity={highlighted ? 0.9 : 0.45}
+                    />
+                  </mesh>
+                  <mesh position={[0, -0.01, 0.01]}>
+                    <boxGeometry args={[0.085, 0.016, 0.006]} />
+                    <meshStandardMaterial color="#C9D6F2" roughness={0.4} />
+                  </mesh>
+                  <mesh position={[0, -0.055, 0.01]}>
+                    <boxGeometry args={[0.062, 0.016, 0.006]} />
+                    <meshStandardMaterial color="#7AA2FF" roughness={0.4} />
+                  </mesh>
+                </group>
+              ))}
+            </group>
+          )}
         </group>
 
         {/* Status LED cluster */}
-        <group position={[0.66, 0, FACEPLATE_Z + 0.036]}>
+        <group position={[0.72, 0, FACEPLATE_Z + 0.036]}>
           <mesh>
-            <boxGeometry args={[0.088, 0.29, 0.012]} />
-            <meshStandardMaterial color={RACK_PALETTE.ink} roughness={0.46} metalness={0.34} />
+            <boxGeometry args={[0.082, 0.30, 0.012]} />
+            <meshStandardMaterial color="#0A101D" roughness={0.46} metalness={0.4} />
           </mesh>
           <mesh position={[0, 0.082, 0.009]} rotation={[Math.PI / 2, 0, 0]}>
             <cylinderGeometry args={[0.022, 0.022, 0.012, 18]} />
@@ -848,7 +953,7 @@ export function BladeUnit({
             <cylinderGeometry args={[0.015, 0.015, 0.012, 16]} />
             <meshStandardMaterial
               ref={alertLedRef}
-              color={isFault ? RACK_PALETTE.coral : '#6E304C'}
+              color={isFault ? RACK_PALETTE.coral : '#5E2740'}
               emissive={RACK_PALETTE.coral}
               emissiveIntensity={0.04}
               toneMapped={!isFault}
@@ -857,25 +962,25 @@ export function BladeUnit({
           </mesh>
         </group>
 
-        {/* Twin machined blue grab handles */}
-        {[-0.825, 0.825].map((hx, idx) => (
+        {/* Twin machined blue grab handles positioned clear of icon and LEDs */}
+        {[-0.955, 0.925].map((hx, idx) => (
           <group key={idx} position={[hx, 0, FACEPLATE_Z + 0.036]}>
-            <mesh castShadow position={[0, 0.145, 0.052]} rotation={[Math.PI / 2, 0, 0]}>
-              <cylinderGeometry args={[0.022, 0.024, 0.105, 16]} />
-              <meshStandardMaterial color={activeBlue} roughness={0.28} metalness={0.36} />
+            <mesh castShadow position={[0, 0.145, 0.046]} rotation={[Math.PI / 2, 0, 0]}>
+              <cylinderGeometry args={[0.02, 0.022, 0.095, 16]} />
+              <meshStandardMaterial color={activeBlue} roughness={0.28} metalness={0.44} />
             </mesh>
-            <mesh castShadow position={[0, -0.145, 0.052]} rotation={[Math.PI / 2, 0, 0]}>
-              <cylinderGeometry args={[0.022, 0.024, 0.105, 16]} />
-              <meshStandardMaterial color={activeBlue} roughness={0.28} metalness={0.36} />
+            <mesh castShadow position={[0, -0.145, 0.046]} rotation={[Math.PI / 2, 0, 0]}>
+              <cylinderGeometry args={[0.02, 0.022, 0.095, 16]} />
+              <meshStandardMaterial color={activeBlue} roughness={0.28} metalness={0.44} />
             </mesh>
-            <mesh castShadow position={[0, 0, 0.105]}>
-              <boxGeometry args={[0.048, 0.34, 0.036]} />
+            <mesh castShadow position={[0, 0, 0.094]}>
+              <boxGeometry args={[0.042, 0.34, 0.032]} />
               <meshStandardMaterial
                 color={activeBlue}
                 emissive={activeBlue}
-                emissiveIntensity={highlighted ? 0.25 : 0.05}
+                emissiveIntensity={highlighted ? 0.32 : 0.08}
                 roughness={0.24}
-                metalness={0.34}
+                metalness={0.42}
               />
             </mesh>
           </group>

@@ -9,7 +9,7 @@ import {
   RACK_PALETTE,
 } from '../../data/rackData';
 import { BladeUnit } from './BladeUnit';
-import { createBrushedMetalTexture } from './proceduralTextures';
+import { createDarkBrushedMetalTexture } from './proceduralTextures';
 
 interface ServerRackProps {
   activeBladeId: BladeId | null;
@@ -90,13 +90,13 @@ export function ServerRack({
 }: ServerRackProps) {
   const heartbeatRef = useRef<THREE.MeshStandardMaterial>(null);
   const glassDoorRef = useRef<THREE.Group>(null);
-  const brushedMetalTex = useMemo(() => createBrushedMetalTexture(), []);
+  const darkMetalTex = useMemo(() => createDarkBrushedMetalTexture(), []);
 
   useEffect(() => {
     return () => {
-      brushedMetalTex.dispose();
+      darkMetalTex.dispose();
     };
-  }, [brushedMetalTex]);
+  }, [darkMetalTex]);
 
   // Glass door swings open cleanly whenever a blade is active/hovered/focused
   const doorShouldOpen = Boolean(activeBladeId || hoveredBladeId || focusedBladeId);
@@ -130,8 +130,8 @@ export function ServerRack({
   });
 
   const activeBlue = isNight ? '#5C85FF' : RACK_PALETTE.blue;
-  const sidePanelColor = isNight ? '#2C3F66' : RACK_PALETTE.paleBlue;
-  const chassisColor = isNight ? '#203052' : RACK_PALETTE.ink;
+  const sidePanelColor = isNight ? '#2B3B5C' : '#354863';
+  const chassisColor = isNight ? '#1E2A42' : '#1E2A3D';
 
   return (
     <group name="server-rack" position={[0, 0, 0]}>
@@ -158,12 +158,26 @@ export function ServerRack({
         />
       </mesh>
 
-      {/* === FOUR BRUSHED CORNER UPRIGHTS === */}
+      {/* === FOUR BRUSHED CORNER UPRIGHTS WITH THIN GLOWING BLUE EDGES === */}
       {CORNER_POSTS.map(([px, pz], idx) => (
-        <mesh key={idx} castShadow receiveShadow position={[px, 1.79, pz]}>
-          <boxGeometry args={[0.12, 3.10, 0.12]} />
-          <meshStandardMaterial color={chassisColor} roughness={0.38} metalness={0.5} />
-        </mesh>
+        <group key={idx} position={[px, 1.79, pz]}>
+          <mesh castShadow receiveShadow>
+            <boxGeometry args={[0.12, 3.10, 0.12]} />
+            <meshStandardMaterial color={chassisColor} map={darkMetalTex} roughness={0.34} metalness={0.58} />
+          </mesh>
+          {/* Thin glowing blue front vertical edge strips */}
+          {pz > 0 && (
+            <mesh position={[px > 0 ? -0.056 : 0.056, 0, 0.062]}>
+              <boxGeometry args={[0.014, 3.04, 0.008]} />
+              <meshStandardMaterial
+                color={activeBlue}
+                emissive={activeBlue}
+                emissiveIntensity={isNight ? 1.15 : 0.62}
+                roughness={0.22}
+              />
+            </mesh>
+          )}
+        </group>
       ))}
 
       {/* Inner vertical mounting rails */}
@@ -184,23 +198,23 @@ export function ServerRack({
             <boxGeometry args={[0.06, 3.08, 1.32]} />
             <meshStandardMaterial
               color={sidePanelColor}
-              map={isNight ? undefined : brushedMetalTex}
-              roughness={0.46}
-              metalness={0.24}
+              map={darkMetalTex}
+              roughness={0.38}
+              metalness={0.52}
             />
           </mesh>
           <mesh position={[side * 0.033, 1.10, 0]}>
             <boxGeometry args={[0.014, 0.05, 1.24]} />
-            <meshStandardMaterial color="#8FA2C7" roughness={0.48} metalness={0.3} />
+            <meshStandardMaterial color="#3A4B6C" roughness={0.42} metalness={0.55} />
           </mesh>
           <mesh position={[side * 0.033, -1.10, 0]}>
             <boxGeometry args={[0.014, 0.05, 1.24]} />
-            <meshStandardMaterial color="#8FA2C7" roughness={0.48} metalness={0.3} />
+            <meshStandardMaterial color="#3A4B6C" roughness={0.42} metalness={0.55} />
           </mesh>
           {SIDE_VENT_Z.map((vz, idx) => (
             <mesh key={idx} position={[side * 0.033, 0, vz]}>
               <boxGeometry args={[0.012, 1.78, 0.042]} />
-              <meshStandardMaterial color={RACK_PALETTE.slateMetal} roughness={0.62} metalness={0.28} />
+              <meshStandardMaterial color="#0D1422" roughness={0.62} metalness={0.38} />
             </mesh>
           ))}
         </group>
@@ -344,7 +358,7 @@ export function ServerRack({
           failurePhase={failureBladeId === blade.id ? failurePhase : 'idle'}
           isExploded={explodedBladeId === blade.id}
           selectedPartId={activeBladeId === blade.id ? selectedPartId : null}
-          brushedMetalTex={brushedMetalTex}
+          brushedMetalTex={darkMetalTex}
           isNight={isNight}
           onToggle={onToggleBlade}
           onHover={onHoverBlade}
@@ -366,13 +380,14 @@ export function ServerRack({
           <mesh raycast={() => null}>
             <boxGeometry args={[2.24, 3.04, 0.022]} />
             <meshPhysicalMaterial
-              color={isNight ? '#8BB0FF' : '#DCE8FF'}
+              color={isNight ? '#8BB0FF' : '#C9DDF2'}
               transparent
-              opacity={isNight ? 0.14 : 0.17}
-              roughness={0.07}
-              metalness={0.14}
+              opacity={isNight ? 0.14 : 0.13}
+              roughness={0.05}
+              metalness={0.22}
               clearcoat={1.0}
-              clearcoatRoughness={0.05}
+              clearcoatRoughness={0.04}
+              reflectivity={0.9}
               depthWrite={false}
             />
           </mesh>

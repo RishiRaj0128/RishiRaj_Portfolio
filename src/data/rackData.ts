@@ -61,6 +61,8 @@ export interface BladeItem {
   slot: number;
   code: string;
   title: string;
+  shortLabel: string;
+  keyFact: string;
   kind: 'project' | 'certifications';
   implemented: boolean;
   statusLabel: string;
@@ -84,8 +86,8 @@ export const PROFILE = {
   brand: 'The Rack',
   name: 'Rishi Raj',
   photoPath: 'profile/rishi-raj.webp',
-  role: 'B.Tech CSE student at Lovely Professional University (2024–2028), focused on DevOps and reliability.',
-  focusShort: 'DevOps & Reliability Engineering',
+  role: 'B.Tech CSE student at Lovely Professional University (2024–2028), focused on DevOps and backend engineering.',
+  focusShort: 'DevOps & Backend Engineering',
   headlineParts: [
     'Kubernetes, AWS, Terraform & CI/CD',
     'Distributed Systems',
@@ -138,6 +140,8 @@ export const BLADES: readonly BladeItem[] = [
     slot: 1,
     code: '01',
     title: 'CineBook',
+    shortLabel: 'CineBook',
+    keyFact: '77s pod recovery · 8 CI workflows',
     kind: 'project',
     implemented: true,
     statusLabel: 'Healthy',
@@ -225,6 +229,8 @@ export const BLADES: readonly BladeItem[] = [
     slot: 2,
     code: '02',
     title: 'URL Shortener',
+    shortLabel: 'Shortener',
+    keyFact: '100 RPS k6 load test · 145 tests',
     kind: 'project',
     implemented: true,
     statusLabel: 'Healthy',
@@ -301,6 +307,8 @@ export const BLADES: readonly BladeItem[] = [
     slot: 3,
     code: '03',
     title: 'Message Broker',
+    shortLabel: 'Broker',
+    keyFact: '~530 ms failover · 0 message loss',
     kind: 'project',
     implemented: true,
     statusLabel: 'Healthy',
@@ -393,6 +401,8 @@ export const BLADES: readonly BladeItem[] = [
     slot: 4,
     code: '04',
     title: 'Certifications',
+    shortLabel: 'Certs',
+    keyFact: 'AWS CloudOps · IIT KGP Elite (79%)',
     kind: 'certifications',
     implemented: true,
     statusLabel: 'Verified',
