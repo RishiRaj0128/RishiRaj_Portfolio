@@ -31,7 +31,7 @@ export function ScrollRail({
   return (
     <nav
       aria-label="Section progress rail"
-      className="fixed left-5 top-1/2 z-30 hidden -translate-y-1/2 flex-col gap-1 lg:flex"
+      className="absolute left-5 top-1/2 z-30 hidden -translate-y-1/2 flex-col gap-1 lg:flex"
     >
       <div
         className={cn(

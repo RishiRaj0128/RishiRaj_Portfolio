@@ -22,6 +22,7 @@ interface RackSceneProps {
   onHoverBlade?: (bladeId: BladeId | null) => void;
   onSelectPart?: (partId: string) => void;
   onBackgroundClick: () => void;
+  onReady?: () => void;
   reducedMotion: boolean;
 }
 
@@ -221,6 +222,7 @@ export function RackScene({
   onHoverBlade,
   onSelectPart,
   onBackgroundClick,
+  onReady,
   reducedMotion,
 }: RackSceneProps) {
   const controlsRef = useRef<OrbitControlsImpl | null>(null);
@@ -255,6 +257,7 @@ export function RackScene({
             event.preventDefault();
             window.dispatchEvent(new Event('rack:webgl-lost'));
           });
+          onReady?.();
         }}
         aria-label="Interactive 3D server room and rack portfolio for Rishi Raj"
         role="img"

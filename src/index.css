@@ -21,16 +21,7 @@
     background-color: var(--bg);
     color: var(--ink);
     font-family: var(--font-sans);
-    overflow-x: hidden;
-  }
-
-  @media (min-width: 768px) {
-    html,
-    body,
-    #root {
-      height: 100%;
-      overflow: hidden;
-    }
+    overflow-x: clip;
   }
 
   h1,

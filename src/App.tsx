@@ -7,6 +7,8 @@ import {
   RotateCcw,
   Search,
   Server,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import { type BladeId, type BladeItem, type FailurePhase, BLADES, CONTACT_LINKS, PROFILE } from './data/rackData';
 import { useReducedMotion } from './hooks/useReducedMotion';
@@ -19,8 +21,9 @@ import { ProjectTimeline } from './components/ui/ProjectTimeline';
 import { ContactSection } from './components/ui/ContactSection';
 import { FallbackRack2D } from './components/ui/FallbackRack2D';
 import { StatusStrip } from './components/ui/StatusStrip';
-import { IntroOverlay } from './components/ui/IntroOverlay';
+import { OpeningSequence } from './components/ui/OpeningSequence';
 import { ShortcutsModal } from './components/ui/ShortcutsModal';
+import { soundEngine, type SoundStatus } from './lib/soundEngine';
 import { QuickJumpMenu } from './components/ui/QuickJumpMenu';
 import { DotPattern } from './components/ui/lib/DotPattern';
 import { DockButton, FloatingDock } from './components/ui/lib/FloatingDock';
@@ -67,7 +70,11 @@ export default function App() {
   const { supported, contextLost } = useWebGLSupport();
   const latestCommit = useLatestCommit();
 
-  const [showIntro, setShowIntro] = useState<boolean>(() => !reducedMotion);
+  const [showOpening, setShowOpening] = useState<boolean>(() => !reducedMotion);
+  const [openingRunId, setOpeningRunId] = useState(0);
+  const [rackReady, setRackReady] = useState(false);
+  const [force2DFallback, setForce2DFallback] = useState(false);
+  const [soundStatus, setSoundStatus] = useState<SoundStatus>('muted');
   const [isNight, setIsNight] = useState(false);
   const [activeBladeId, setActiveBladeId] = useState<BladeId | null>(null);
   const [hoveredBladeId, setHoveredBladeId] = useState<BladeId | null>(null);
@@ -128,11 +135,15 @@ export default function App() {
       setSimRunState('running');
       setSimVisibleCount(1);
       setSimPhase(steps[0].phase);
+      if (steps[0].phase === 'fault') soundEngine.playFault();
+      else soundEngine.playRecover();
       steps.slice(1).forEach((step, idx) => {
         const stepNumber = idx + 2;
         const id = window.setTimeout(() => {
           setSimVisibleCount(stepNumber);
           setSimPhase(step.phase);
+          if (step.phase === 'fault') soundEngine.playFault();
+          else if (step.phase === 'recovered') soundEngine.playRecover();
           if (stepNumber === steps.length) setSimRunState('complete');
         }, (idx + 1) * STEP_INTERVAL_MS);
         simTimersRef.current.push(id);
@@ -141,7 +152,54 @@ export default function App() {
     [clearSimTimers, reducedMotion]
   );
 
-  useEffect(() => () => clearSimTimers(), [clearSimTimers]);
+  // Subscribe to soundEngine state & attempt gentle autoplay ON by default (shows "Tap for sound" if blocked)
+  useEffect(() => {
+    const unsub = soundEngine.subscribe(setSoundStatus);
+    void soundEngine.tryAutoStart(reducedMotion ? 'loop' : 'pad');
+    return () => {
+      unsub();
+      clearSimTimers();
+      soundEngine.dispose();
+    };
+  }, [clearSimTimers, reducedMotion]);
+
+  // First tap, click, touch, or key press anywhere unlocks blocked audio (joining the current cue without restarting)
+  useEffect(() => {
+    if (soundStatus !== 'blocked') return;
+    const unlock = (event: Event) => {
+      if ((event.target as Element | null)?.closest('[data-sound-toggle]')) return;
+      void soundEngine.unlockFromGesture();
+    };
+    const opts: AddEventListenerOptions = { passive: true, capture: true };
+    window.addEventListener('pointerup', unlock, opts);
+    window.addEventListener('touchend', unlock, opts);
+    window.addEventListener('click', unlock, opts);
+    window.addEventListener('keydown', unlock, opts);
+    return () => {
+      window.removeEventListener('pointerup', unlock, opts);
+      window.removeEventListener('touchend', unlock, opts);
+      window.removeEventListener('click', unlock, opts);
+      window.removeEventListener('keydown', unlock, opts);
+    };
+  }, [soundStatus]);
+
+  const handleToggleSound = useCallback(() => {
+    void soundEngine.toggle(showOpening ? undefined : 'loop');
+  }, [showOpening]);
+
+  const handleReplayIntro = useCallback(() => {
+    if (reducedMotion) return;
+    setActiveBladeId(null);
+    setShowTimelineDrawer(false);
+    setShowContactDrawer(false);
+    setCameraSection(0);
+    setOpeningRunId((n) => n + 1);
+    setShowOpening(true);
+    soundEngine.setIntroCue('pad');
+    if (soundStatus === 'blocked') {
+      void soundEngine.unlockFromGesture();
+    }
+  }, [reducedMotion, soundStatus]);
 
   useEffect(() => {
     resetSimulation();
@@ -149,13 +207,32 @@ export default function App() {
     setSelectedPartId(null);
   }, [activeBladeId, resetSimulation]);
 
+  // Safety cap: if the 3D rack hasn't loaded within 4s (or WebGL unsupported), fall back cleanly to 2D rack
   useEffect(() => {
-    if (reducedMotion && showIntro) setShowIntro(false);
-  }, [reducedMotion, showIntro]);
+    if (!supported || contextLost) {
+      setForce2DFallback(true);
+      setRackReady(true);
+      return;
+    }
+    if (rackReady) return;
+    const timer = window.setTimeout(() => {
+      setForce2DFallback(true);
+      setRackReady(true);
+    }, 4000);
+    return () => window.clearTimeout(timer);
+  }, [supported, contextLost, rackReady]);
 
-  // Desktop scroll moves camera through sections (hero -> blades -> contact). Disabled on touch/reduced motion.
+  const handleRackReady = useCallback(() => {
+    setRackReady(true);
+  }, []);
+
+  const handleOpeningComplete = useCallback(() => {
+    setShowOpening(false);
+  }, []);
+
+  // Desktop scroll moves camera through sections (hero -> blades -> contact). Disabled during opening & reduced motion.
   useEffect(() => {
-    if (reducedMotion || showIntro || quickJumpOpen || shortcutsOpen) return;
+    if (reducedMotion || showOpening || quickJumpOpen || shortcutsOpen) return;
     const isDesktop = () => window.matchMedia('(min-width: 768px) and (pointer: fine)').matches;
 
     const onWheel = (event: WheelEvent) => {
@@ -181,11 +258,12 @@ export default function App() {
 
     window.addEventListener('wheel', onWheel, { passive: true });
     return () => window.removeEventListener('wheel', onWheel);
-  }, [reducedMotion, showIntro, quickJumpOpen, shortcutsOpen]);
+  }, [reducedMotion, showOpening, quickJumpOpen, shortcutsOpen]);
 
   const handleToggleBlade = useCallback(
     (blade: BladeItem) => {
       if (!blade.implemented) return;
+      soundEngine.playBladePull();
       clearSimTimers();
       setShowTimelineDrawer(false);
       setShowContactDrawer(false);
@@ -296,7 +374,7 @@ export default function App() {
 
   // Global keyboard shortcuts
   useEffect(() => {
-    if (showIntro) return;
+    if (showOpening) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'k') {
         event.preventDefault();
@@ -330,13 +408,15 @@ export default function App() {
       const slot = Number(event.key);
       if (/^[1-9]$/.test(event.key) && slot >= 1 && slot <= BLADES.length) {
         const blade = BLADES[slot - 1];
-        if (blade?.implemented) handleToggleBlade(blade);
+        if (blade?.implemented) {
+          handleToggleBlade(blade);
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
-    showIntro,
+    showOpening,
     quickJumpOpen,
     shortcutsOpen,
     activeBladeId,
@@ -369,15 +449,16 @@ export default function App() {
 
   return (
       <div
+        id="rack-stage"
         className={cn(
-          'relative flex min-h-screen w-full max-w-full flex-col overflow-x-hidden md:block md:h-full md:overflow-hidden',
+          'relative flex min-h-screen w-full max-w-full flex-col overflow-x-clip md:block md:h-[100svh] md:overflow-hidden',
           isNight ? 'studio-backdrop-night text-[#F3F6FB]' : 'studio-backdrop text-[#14213D]'
         )}
         style={{ color: isNight ? '#F3F6FB' : '#14213D' }}
       >
         <DotPattern isNight={isNight} />
 
-        {/* Quiet Brittany-Chiang-style scroll progress rail (desktop only) */}
+        {/* Quiet Brittany-Chiang-style scroll progress rail (desktop only, scoped to rack stage) */}
         <ScrollRail
           activeSection={cameraSection}
           activeBladeId={activeBladeId}
@@ -397,8 +478,8 @@ export default function App() {
           }}
         />
 
-        {/* === SLIM FLOATING TOP BAR === */}
-        <header className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-2 px-4 py-3 md:pointer-events-none md:fixed md:inset-x-0 md:top-0 md:px-8 md:py-5">
+        {/* === SLIM FLOATING TOP BAR (scoped to rack stage) === */}
+        <header className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-2 px-4 py-3 md:pointer-events-none md:absolute md:inset-x-0 md:top-0 md:px-8 md:py-5">
           <div className="pointer-events-auto flex items-center gap-2.5">
             <span className="inline-block h-2.5 w-2.5 rounded-full bg-[#2447D8] shadow-[0_0_12px_rgba(36,71,216,0.75)]" aria-hidden="true" />
             <span
@@ -419,6 +500,20 @@ export default function App() {
             >
               {stageSectionLabel}
             </span>
+            {!reducedMotion && (
+              <button
+                type="button"
+                onClick={handleReplayIntro}
+                className={cn(
+                  'rounded-full border px-2.5 py-0.5 text-[10px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2447D8]',
+                  isNight
+                    ? 'border-[#C9D6F2]/25 bg-[#14213D]/75 text-[#E5EEFF] hover:border-[#5C85FF] hover:bg-[#2447D8]'
+                    : 'border-[#C9D6F2] bg-white/85 text-[#14213D] hover:border-[#2447D8] hover:text-[#2447D8]'
+                )}
+              >
+                Replay intro
+              </button>
+            )}
           </div>
 
           <nav
@@ -464,7 +559,7 @@ export default function App() {
 
         {/* === FULL-SCREEN 3D SERVER ROOM === */}
         <main className="relative z-10 h-[50vh] min-h-[330px] max-h-[460px] w-full shrink-0 md:h-full md:max-h-none md:min-h-0">
-          {supported && !contextLost ? (
+          {supported && !contextLost && !force2DFallback ? (
             <RackErrorBoundary fallback={fallbackUI}>
               <Suspense fallback={<SceneLoadingPlaceholder isNight={isNight} />}>
                 <LazyRackScene
@@ -481,6 +576,7 @@ export default function App() {
                   onHoverBlade={setHoveredBladeId}
                   onSelectPart={handleSelectPart}
                   onBackgroundClick={handleCloseBlade}
+                  onReady={handleRackReady}
                   reducedMotion={reducedMotion}
                 />
               </Suspense>
@@ -512,8 +608,8 @@ export default function App() {
         {!activeBlade && !showTimelineDrawer && (
           <section
             key="opening-hero"
-            aria-label="Introduction"
-            className="relative z-20 px-5 pt-4 md:pointer-events-none md:fixed md:left-10 md:top-[42%] md:max-w-md md:-translate-y-1/2 md:px-0 md:pt-0 lg:left-24"
+            aria-label="Rack overview"
+            className="relative z-20 px-5 pt-4 md:pointer-events-none md:absolute md:left-10 md:top-[42%] md:max-w-md md:-translate-y-1/2 md:px-0 md:pt-0 lg:left-24"
           >
               <div className="pointer-events-auto">
                 <div className="flex items-center gap-3.5">
@@ -631,7 +727,7 @@ export default function App() {
         {showTimelineDrawer && !activeBlade && (
           <div
             key="timeline-drawer"
-            className="relative z-20 mx-4 mt-4 md:pointer-events-auto md:fixed md:left-10 md:top-1/2 md:mx-0 md:mt-0 md:w-72 md:-translate-y-1/2 lg:left-24"
+            className="relative z-20 mx-4 mt-4 md:pointer-events-auto md:absolute md:left-10 md:top-1/2 md:mx-0 md:mt-0 md:w-72 md:-translate-y-1/2 lg:left-24"
           >
             <div className="mb-2 flex justify-end md:justify-start">
               <button
@@ -687,8 +783,8 @@ export default function App() {
           <StatusStrip commit={latestCommit} />
         </div>
 
-        {/* === CULT UI FLOATING CONTROL DOCK === */}
-        <div className="sticky bottom-3 z-30 flex justify-center px-3 pt-4 pb-2 md:fixed md:inset-x-0 md:bottom-5 md:pt-0 md:pb-0">
+        {/* === CULT UI FLOATING CONTROL DOCK (scoped to rack stage) === */}
+        <div className="sticky bottom-3 z-30 flex justify-center px-3 pt-4 pb-2 md:absolute md:inset-x-0 md:bottom-5 md:pt-0 md:pb-0">
           <FloatingDock isNight={isNight} ariaLabel="The Rack control dock">
             <DockButton
               label="Opening room view"
@@ -763,8 +859,37 @@ export default function App() {
               reducedMotion={reducedMotion}
               isNight={isNight}
               onClick={openShortcuts}
+              className="hidden sm:flex"
             >
               <Keyboard className="h-4 w-4" aria-hidden="true" />
+            </DockButton>
+
+            <DockButton
+              label={
+                soundStatus === 'on'
+                  ? 'Mute sound'
+                  : soundStatus === 'blocked'
+                    ? 'Tap for sound'
+                    : 'Enable sound'
+              }
+              tooltip={
+                soundStatus === 'on'
+                  ? 'Sound on'
+                  : soundStatus === 'blocked'
+                    ? 'Tap for sound'
+                    : 'Sound off'
+              }
+              active={soundStatus === 'on'}
+              reducedMotion={reducedMotion}
+              isNight={isNight}
+              dataSoundToggle
+              onClick={handleToggleSound}
+            >
+              {soundStatus === 'on' ? (
+                <Volume2 className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <VolumeX className="h-4 w-4" aria-hidden="true" />
+              )}
             </DockButton>
 
             <ThemeToggle
@@ -784,7 +909,15 @@ export default function App() {
           onJumpToProjects={handleJumpToProjects}
           onJumpToContact={handleJumpToContact}
         />
-        {showIntro && <IntroOverlay onComplete={() => setShowIntro(false)} />}
+        {showOpening && (
+          <OpeningSequence
+            key={openingRunId}
+            rackReady={rackReady}
+            soundStatus={soundStatus}
+            onToggleSound={handleToggleSound}
+            onComplete={handleOpeningComplete}
+          />
+        )}
       </div>
   );
 }

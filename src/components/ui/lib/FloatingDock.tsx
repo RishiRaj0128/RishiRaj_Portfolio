@@ -41,6 +41,7 @@ interface DockButtonProps {
   reducedMotion?: boolean;
   isNight?: boolean;
   className?: string;
+  dataSoundToggle?: boolean;
 }
 
 export function DockButton({
@@ -53,6 +54,7 @@ export function DockButton({
   reducedMotion = false,
   isNight = false,
   className,
+  dataSoundToggle = false,
 }: DockButtonProps) {
   return (
     <div className="group relative flex shrink-0 flex-col items-center">
@@ -75,6 +77,7 @@ export function DockButton({
         onClick={onClick}
         aria-label={label}
         aria-pressed={active || undefined}
+        data-sound-toggle={dataSoundToggle ? 'true' : undefined}
         className={cn(
           'flex h-8 min-w-[2rem] items-center justify-center gap-1 rounded-xl px-2 text-[11px] font-semibold sm:h-10 sm:px-3 sm:text-xs',
           'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2447D8] focus-visible:ring-offset-1',
